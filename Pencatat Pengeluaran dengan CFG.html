@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pencatat Pengeluaran dengan CFG</title>
+<meta name="claude:search" content="Aplikasi pencatat pengeluaran harian yang bisa dipakai langsung, dibangun dengan tata bahasa bebas konteks (CFG) untuk mata kuliah Teori Bahasa dan Otomata. Pengguna menambah pengeluaran lewat formulir atau teks, data tersimpan di browser, dan parse tree ditampilkan.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f7f7f5;--card:#fff;--tx:#1f2328;--mut:#6b7280;--bd:#d8d8d2;--ac:#2563eb;--ok:#16a34a;--no:#dc2626;--nt:#7c3aed;--tm:#b45309}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171a;--card:#1e2126;--tx:#e8e8e6;--mut:#9aa0a6;--bd:#363a40;--ac:#60a5fa;--ok:#4ade80;--no:#f87171;--nt:#c4b5fd;--tm:#fbbf24}}
+:root[data-theme="dark"]{--bg:#15171a;--card:#1e2126;--tx:#e8e8e6;--mut:#9aa0a6;--bd:#363a40;--ac:#60a5fa;--ok:#4ade80;--no:#f87171;--nt:#c4b5fd;--tm:#fbbf24}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:780px;margin:0 auto;padding:16px}
+h1{font-size:1.4rem;margin:.2em 0}h2{font-size:1.05rem;margin:0 0 8px}
+p.s{color:var(--mut);margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:14px}
+textarea,input,button{font:inherit;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx)}
+input{padding:8px 10px;flex:1;min-width:110px}
+textarea{width:100%;box-sizing:border-box;padding:10px;min-height:70px;font-family:ui-monospace,Menlo,monospace;font-size:.92rem}
+button{padding:7px 12px;cursor:pointer}button.p{background:var(--ac);border-color:var(--ac);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+pre{margin:0;font:.88rem/1.6 ui-monospace,Menlo,monospace;overflow-x:auto}
+#msg,#fm{margin-top:8px;font-weight:600}
+.tree{overflow-x:auto}
+.tree ul{list-style:none;margin:0;padding-left:20px;border-left:1px dashed var(--bd)}
+.tree>ul{border-left:0;padding-left:0}
+.tree li{margin:2px 0;font-family:ui-monospace,Menlo,monospace;font-size:.88rem;white-space:nowrap}
+.n{color:var(--nt);font-weight:700}.t{color:var(--tm)}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid var(--bd);padding:6px 10px;text-align:left}
+td.r,th.r{text-align:right}th{background:var(--bg)}tr.tot td{font-weight:700}
+.sc{overflow-x:auto}.x{padding:0 8px;color:var(--no)}
+details summary{cursor:pointer;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<h1>Pencatat Pengeluaran</h1>
+<p class="s">Catat pengeluaranmu lewat formulir. Setiap catatan dianalisis dengan tata bahasa bebas konteks (CFG) dan tersimpan di browser ini.</p>
+
+<div class="card">
+<h2>Tambah pengeluaran</h2>
+<div class="row" style="margin-top:0">
+<input id="kat" list="kl" placeholder="Kategori (mis. makan)" autocomplete="off">
+<datalist id="kl"></datalist>
+<input id="nm" placeholder="Nama item (mis. nasi goreng)" autocomplete="off">
+<input id="jm" type="number" min="1" inputmode="numeric" placeholder="Jumlah (Rp)">
+<button class="p" id="add">+ Tambah</button>
+</div>
+<div id="fm"></div>
+</div>
+
+<div class="card">
+<h2>Ringkasan</h2>
+<div class="sc" id="out"></div>
+</div>
+
+<div class="card">
+<h2>Teks catatan (hasil CFG)</h2>
+<p class="s" style="margin-bottom:8px">Teks ini dibuat otomatis dari formulir. Kamu juga boleh mengetiknya langsung, asalkan sesuai tata bahasa.</p>
+<textarea id="inp" spellcheck="false" placeholder="mis. makan(nasi goreng 15000, es teh 5000); transport(ojek 15000)"></textarea>
+<div id="msg"></div>
+<div class="row"><button id="cp">Salin teks</button><button id="ex">Muat contoh</button><button id="cl">Hapus semua</button></div>
+</div>
+
+<div class="card"><details><summary>Parse tree</summary><div class="tree" id="tree" style="margin-top:8px"></div></details></div>
+
+<div class="card"><details><summary>Tata bahasa G = (V, T, P, S)</summary>
+<pre style="margin-top:8px">CATATAN  → KATEGORI | KATEGORI “;” CATATAN
+KATEGORI → NAMA “(” DAFTAR “)”
+DAFTAR   → ITEM | ITEM “,” DAFTAR
+ITEM     → NAMA ANGKA
+NAMA     → huruf NAMA | huruf   (boleh spasi antar kata)
+ANGKA    → digit ANGKA | digit</pre>
+<p class="s" style="margin:8px 0 0">Simbol awal S = CATATAN. Karena kategori berisi daftar item (bersarang), bahasa ini membutuhkan CFG.</p></details></div>
+</main>
+<script>
+var $=function(i){return document.getElementById(i)},cats=[],KEY='cfg-catatan';
+function lex(s){var T=[],i=0;
+ while(i<s.length){var c=s[i];
+  if(/\s/.test(c)){i++;continue}
+  if(/[a-zA-Z]/.test(c)){var st=i,w=[];
+   while(true){var j=i;while(j<s.length&&/[a-zA-Z]/.test(s[j]))j++;w.push(s.slice(i,j));i=j;
+    var k=i;while(k<s.length&&/\s/.test(s[k]))k++;
+    if(k<s.length&&/[a-zA-Z]/.test(s[k])){i=k}else break}
+   T.push({k:'NAMA',v:w.join(' '),p:st});continue}
+  if(/\d/.test(c)){var s2=i;while(i<s.length&&/\d/.test(s[i]))i++;T.push({k:'ANGKA',v:s.slice(s2,i),p:s2});continue}
+  if('();,'.indexOf(c)>=0){T.push({k:c,v:c,p:i});i++;continue}
+  throw {m:'Karakter tidak dikenal “'+c+'” pada posisi '+(i+1)+'.'}}
+ T.push({k:'$',v:'',p:s.length});return T}
+function parse(s){var T=lex(s),p=0;
+ function pk(){return T[p]}
+ function ex(k,l){var t=T[p];
+  if(t.k!=k)throw {m:'Kesalahan sintaks pada posisi '+(t.p+1)+': diharapkan '+l+', ditemukan '+(t.k=='$'?'akhir input':'“'+t.v+'”')+'.'};
+  p++;return t}
+ function lf(v){return {n:null,t:v}}
+ function nama(){var t=ex('NAMA','NAMA (huruf)');return {n:'NAMA',c:[lf(t.v)],v:t.v}}
+ function angka(){var t=ex('ANGKA','ANGKA (digit)');return {n:'ANGKA',c:[lf(t.v)],v:+t.v}}
+ function item(){var a=nama(),b=angka();return {n:'ITEM',c:[a,b],nama:a.v,val:b.v}}
+ function daftar(){var it=item();
+  if(pk().k==','){p++;var r=daftar();return {n:'DAFTAR',c:[it,lf(','),r],items:[it].concat(r.items)}}
+  return {n:'DAFTAR',c:[it],items:[it]}}
+ function kategori(){var a=nama();ex('(','“(”');var d=daftar();ex(')','“)” atau “,”');
+  return {n:'KATEGORI',c:[a,lf('('),d,lf(')')],nama:a.v,items:d.items}}
+ function catatan(){var k=kategori();
+  if(pk().k==';'){p++;var r=catatan();return {n:'CATATAN',c:[k,lf(';'),r],cats:[k].concat(r.cats)}}
+  return {n:'CATATAN',c:[k],cats:[k]}}
+ var tr=catatan();
+ if(pk().k!='$')throw {m:'Kesalahan sintaks pada posisi '+(pk().p+1)+': diharapkan “;” atau akhir input, ditemukan “'+pk().v+'”.'};
+ return tr}
+function esc(x){return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function rt(n){if(n.n===null)return '<li><span class="t">“'+esc(n.t)+'”</span></li>';
+ return '<li><span class="n">'+n.n+'</span>'+(n.c.length?'<ul>'+n.c.map(rt).join('')+'</ul>':'')+'</li>'}
+function rp(x){return 'Rp'+x.toLocaleString('id-ID')}
+function toText(){return cats.map(function(k){return k.nama+'('+k.items.map(function(i){return i.nama+' '+i.val}).join(', ')+')'}).join('; ')}
+function save(){try{localStorage.setItem(KEY,$('inp').value)}catch(e){}}
+function render(){
+ var h='<p class="s">Belum ada pengeluaran. Tambahkan lewat formulir di atas.</p>',g=0;
+ if(cats.length){h='<table><tr><th>Kategori</th><th>Item</th><th class="r">Jumlah</th><th></th></tr>';
+  cats.forEach(function(k,ci){var sub=0;
+   k.items.forEach(function(it,ii){sub+=it.val;h+='<tr><td>'+(ii?'':esc(k.nama))+'</td><td>'+esc(it.nama)+'</td><td class="r">'+rp(it.val)+'</td><td><button class="x" data-c="'+ci+'" data-i="'+ii+'" title="Hapus">✕</button></td></tr>'});
+   g+=sub;h+='<tr class="tot"><td colspan="2">Subtotal '+esc(k.nama)+'</td><td class="r" colspan="2">'+rp(sub)+'</td></tr>'});
+  h+='<tr class="tot"><td colspan="2">Total pengeluaran</td><td class="r" colspan="2">'+rp(g)+'</td></tr></table>'}
+ $('out').innerHTML=h;
+ $('kl').innerHTML=cats.map(function(k){return '<option value="'+esc(k.nama)+'">'}).join('')}
+function analyze(fromText){var s=$('inp').value.trim();
+ if(!s){if(fromText)cats=[];$('msg').textContent='';$('tree').innerHTML='<p class="s">Belum ada teks.</p>';render();save();return true}
+ try{var tr=parse(s);
+  if(fromText)cats=tr.cats.map(function(k){return {nama:k.nama,items:k.items.map(function(i){return {nama:i.nama,val:i.val}})}});
+  $('msg').textContent='✔ Teks sesuai tata bahasa (string diterima).';$('msg').style.color='var(--ok)';
+  $('tree').innerHTML='<ul>'+rt(tr)+'</ul>';render();save();return true}
+ catch(e){if(!e.m)throw e;
+  $('msg').textContent='✘ '+e.m;$('msg').style.color='var(--no)';
+  $('tree').innerHTML='<p class="s">Parse tree tidak dapat dibuat karena teks tidak sesuai tata bahasa.</p>';return false}}
+function sync(){$('inp').value=toText();analyze(false)}
+function fm(t,ok){$('fm').textContent=t;$('fm').style.color=ok?'var(--ok)':'var(--no)'}
+var NM=/^[a-zA-Z]+( [a-zA-Z]+)*$/;
+$('add').onclick=function(){
+ if(!analyze(true)){fm('Perbaiki dulu kesalahan pada teks catatan.',0);return}
+ var k=$('kat').value.trim().replace(/\s+/g,' ').toLowerCase(),n=$('nm').value.trim().replace(/\s+/g,' ').toLowerCase(),v=Math.floor(+$('jm').value);
+ if(!NM.test(k)||!NM.test(n)){fm('Kategori dan nama item hanya boleh berisi huruf dan spasi (sesuai tata bahasa).',0);return}
+ if(!(v>0)){fm('Jumlah harus berupa angka lebih dari 0.',0);return}
+ var c=cats.find(function(x){return x.nama.toLowerCase()==k});
+ if(!c){c={nama:k,items:[]};cats.push(c)}
+ c.items.push({nama:n,val:v});sync();
+ $('nm').value='';$('jm').value='';$('nm').focus();fm('Ditambahkan: '+n+' '+rp(v)+' ke '+k+'.',1)};
+$('jm').onkeydown=function(e){if(e.key=='Enter')$('add').click()};
+$('out').onclick=function(e){var b=e.target.closest('button.x');if(!b)return;
+ var c=+b.dataset.c,i=+b.dataset.i;cats[c].items.splice(i,1);if(!cats[c].items.length)cats.splice(c,1);sync();fm('',1)};
+$('inp').oninput=function(){analyze(true)};
+$('cp').onclick=function(){var t=$('inp').value;
+ try{navigator.clipboard.writeText(t).then(function(){fm('Teks disalin.',1)},function(){$('inp').select();fm('Blok teks sudah dipilih, salin manual.',1)})}catch(e){$('inp').select();fm('Blok teks sudah dipilih, salin manual.',1)}};
+$('ex').onclick=function(){$('inp').value='makan(nasi goreng 15000, es teh 5000); transport(ojek 15000, parkir 2000)';analyze(true);fm('',1)};
+$('cl').onclick=function(){if(!cats.length)return;if(this.dataset.s!='1'){this.dataset.s='1';this.textContent='Klik lagi untuk konfirmasi';var b=this;setTimeout(function(){b.dataset.s='';b.textContent='Hapus semua'},3000);return}
+ this.dataset.s='';this.textContent='Hapus semua';cats=[];sync()};
+try{var sv=localStorage.getItem(KEY);if(sv)$('inp').value=sv}catch(e){}
+analyze(true);
+</script>
+</body>
+</html>
